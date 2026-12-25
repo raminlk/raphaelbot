@@ -99,17 +99,21 @@ def _find_chrome():
     if p and os.path.exists(p):
         return p
     import glob
-    base = os.path.expanduser("~/.cache/ms-playwright")
+    bases = []
+    pb = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if pb and pb != "0":
+        bases.append(pb)
+    bases.append(os.path.expanduser("~/.cache/ms-playwright"))
+    bases.append("/opt/render/project/src/.pw-browsers")
     pats = ["chromium-*/chrome-linux*/chrome",
             "chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell"]
-    for pat in pats:
-        for f in sorted(glob.glob(os.path.join(base, pat))):
-            if os.access(f, os.X_OK):
-                return f
-    try:
-        log("chrome not found; tree:", [d for d in os.listdir(base)])
-    except Exception as e:
-        log("chrome dir err", repr(e)[:80])
+    for base in bases:
+        for pat in pats:
+            for f in sorted(glob.glob(os.path.join(base, pat))):
+                if os.access(f, os.X_OK):
+                    log("chrome found:", f)
+                    return f
+    log("chrome not found in:", bases)
     return None
 
 
