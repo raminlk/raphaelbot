@@ -94,6 +94,25 @@ class Blocked(Exception):
     pass
 
 
+def _find_chrome():
+    p = os.environ.get("CHROME_PATH")
+    if p and os.path.exists(p):
+        return p
+    import glob
+    base = os.path.expanduser("~/.cache/ms-playwright")
+    pats = ["chromium-*/chrome-linux*/chrome",
+            "chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell"]
+    for pat in pats:
+        for f in sorted(glob.glob(os.path.join(base, pat))):
+            if os.access(f, os.X_OK):
+                return f
+    try:
+        log("chrome not found; tree:", [d for d in os.listdir(base)])
+    except Exception as e:
+        log("chrome dir err", repr(e)[:80])
+    return None
+
+
 class Raphael:
     def __init__(self, proxy=None):
         from playwright.sync_api import sync_playwright
@@ -117,7 +136,7 @@ class Raphael:
         if use_proxy and self.proxy.on:
             args.append("--proxy-server=" + raphael_net.PROXY)
         self.browser = self._pw.chromium.launch(
-            executable_path=os.environ.get("CHROME_PATH") or None, headless=True, args=args)
+            executable_path=_find_chrome(), headless=True, args=args)
         self.ctx = self.browser.new_context(viewport={"width": 1280, "height": 1000}, locale="en-US")
         self.img = self.ctx.new_page()
         self.vid = None
