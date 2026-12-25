@@ -7,7 +7,7 @@
 - photo + "/video ..." cap -> image-to-video (first frame = the photo)
 - inline (glass) buttons under /start and /help
 """
-import json, os, queue, subprocess, sys, threading, time, urllib.request, urllib.error, uuid
+import json, os, queue, random, subprocess, sys, threading, time, urllib.request, urllib.error, uuid
 
 import raphael_net
 
@@ -117,6 +117,37 @@ def _find_chrome():
     return None
 
 
+PROXY_LISTS = [
+    "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt",
+    "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt",
+    "https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt",
+]
+
+
+def fetch_external_proxies(timeout=10):
+    out = set()
+    for u in PROXY_LISTS:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                for line in r.read().decode("utf-8", "ignore").splitlines():
+                    line = line.strip()
+                    if line and line.count(":") == 1 and ":" in line:
+                        out.add(line)
+        except Exception as e:
+            log("proxy list err", u.split("/")[2][:20], repr(e)[:60])
+    return list(out)
+
+
+def test_external_proxy(hp, timeout=7):
+    try:
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({"http": "http://" + hp, "https": "http://" + hp}))
+        r = op.open("https://raphael.app/", timeout=timeout)
+        return r.status in (200, 301, 302, 307)
+    except Exception:
+        return False
+
+
 class Raphael:
     def __init__(self, proxy=None):
         from playwright.sync_api import sync_playwright
@@ -126,6 +157,7 @@ class Raphael:
         self.ctx = None
         self.img = None
         self.vid = None
+        self.proxy_url = None
         self._launch()
         self._open_img()
 
@@ -137,8 +169,8 @@ class Raphael:
             pass
         args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled",
                 "--disable-gpu"]
-        if use_proxy and self.proxy.on:
-            args.append("--proxy-server=" + raphael_net.PROXY)
+        if use_proxy and self.proxy_url:
+            args.append("--proxy-server=" + self.proxy_url)
         self.browser = self._pw.chromium.launch(
             executable_path=_find_chrome(), headless=True, args=args)
         self.ctx = self.browser.new_context(viewport={"width": 1280, "height": 1000}, locale="en-US")
@@ -146,7 +178,18 @@ class Raphael:
         self.vid = None
 
     def _rotate(self):
-        log("used up -> proxy rotation disabled on this host")
+        log("used up -> rotating external proxy")
+        for round_i in range(3):
+            plist = fetch_external_proxies()
+            random.shuffle(plist)
+            log("proxies fetched:", len(plist))
+            for hp in plist[:25]:
+                if test_external_proxy(hp):
+                    self.proxy_url = "http://" + hp
+                    log("external proxy up:", hp)
+                    self._launch(use_proxy=True)
+                    return True
+        log("no working external proxy found")
         return False
 
     def _wait_page(self, page, marker, timeout=90):
