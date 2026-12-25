@@ -147,10 +147,7 @@ class Raphael:
 
     def _rotate(self):
         log("used up -> proxy rotation disabled on this host")
-        ok = False
-        log("rotate ok:", ok)
-        self._launch(use_proxy=ok)
-        return ok
+        return False
 
     def _wait_page(self, page, marker, timeout=90):
         t0 = time.time()
